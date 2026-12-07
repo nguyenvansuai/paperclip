@@ -1,0 +1,34 @@
+schema: paperclip/v1
+agents:
+  ceo:
+    role: ceo
+    adapter:
+      type: suai_llm
+      runner: legacy
+      config:
+        model: auto
+        timeoutSec: 900
+  cmo:
+    role: cmo
+    adapter:
+      type: suai_llm
+      runner: legacy
+      config:
+        model: auto
+        timeoutSec: 900
+  content:
+    role: general
+    adapter:
+      type: suai_llm
+      runner: legacy
+      config:
+        model: auto
+        timeoutSec: 900
+  sales:
+    role: general
+    adapter:
+      type: suai_llm
+      runner: legacy
+      config:
+        model: auto
+        timeoutSec: 900

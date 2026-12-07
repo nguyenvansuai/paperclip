@@ -1,4 +1,5 @@
 import { CoordinatorSidebar } from "./CoordinatorSidebar";
+import { SuaiSidebarCard } from "./SuaiBrand";
 import { isWaitingToStart } from "../lib/agent-queue-wait";
 import { useCoordinatorWorkspaceEnabled } from "@/hooks/useCoordinatorWorkspaceEnabled";
 import {
@@ -311,6 +312,7 @@ function ClassicSidebar({ children }: { children?: ReactNode }) {
           itemClassName="rounded-lg border border-border p-3"
           missingBehavior="placeholder"
         />
+        <SuaiSidebarCard />
       </nav>
     </aside>
   );

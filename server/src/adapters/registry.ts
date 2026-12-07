@@ -142,6 +142,8 @@ import { assertExternalAdapterCodeAllowed } from "../services/adapter-code-polic
 import { NativeEnvironmentProbeCleanupError } from "../vendor/paperclip-runner/index.js";
 import { processAdapter } from "./process/index.js";
 import { httpAdapter } from "./http/index.js";
+import { suaiLlmAdapter } from "./suai-llm/index.js";
+import { isSuaiAdapterTypeAllowed } from "../services/suai-config.js";
 import {
   DEFAULT_OPENCODE_RUNNER_MODEL,
   PaperclipRunnerProviderProfileError,
@@ -1038,6 +1040,7 @@ function registerBuiltInAdapters() {
     openclawGatewayAdapter,
     processAdapter,
     httpAdapter,
+    suaiLlmAdapter,
   ]) {
     adaptersByType.set(adapter.type, adapter);
   }
@@ -1161,8 +1164,36 @@ export function requireServerAdapter(type: string): ServerAdapterModule {
   return adapter;
 }
 
+/**
+ * Sự AI: an adapter type outside SUAI_ALLOWED_ADAPTERS resolves to this
+ * module, which refuses to run instead of starting any local process.
+ */
+const suaiBlockedAdapter: ServerAdapterModule = {
+  type: "suai_blocked",
+  async execute(ctx) {
+    return {
+      exitCode: 1,
+      signal: null,
+      timedOut: false,
+      errorCode: "adapter_not_allowed",
+      errorMessage: `Adapter type "${ctx.agent.adapterType}" is disabled on this server.`,
+    };
+  },
+  async testEnvironment(ctx) {
+    return {
+      adapterType: ctx.adapterType,
+      status: "fail",
+      checks: [{ code: "adapter_not_allowed", level: "error", message: `Adapter type "${ctx.adapterType}" is disabled on this server.` }],
+      testedAt: new Date().toISOString(),
+    };
+  },
+  models: [],
+};
+
 export function getServerAdapter(type: string): ServerAdapterModule {
-  return findActiveServerAdapter(type) ?? processAdapter;
+  const found = findActiveServerAdapter(type);
+  if (found) return found;
+  return isSuaiAdapterTypeAllowed(processAdapter.type) ? processAdapter : suaiBlockedAdapter;
 }
 
 /**
@@ -1318,10 +1349,12 @@ export function getPausedOverrides(): Set<string> {
 }
 
 export function findServerAdapter(type: string): ServerAdapterModule | null {
+  if (!isSuaiAdapterTypeAllowed(type)) return null;
   return adaptersByType.get(type) ?? null;
 }
 
 export function findActiveServerAdapter(type: string): ServerAdapterModule | null {
+  if (!isSuaiAdapterTypeAllowed(type)) return null;
   if (pausedOverrides.has(type)) {
     const fallback = builtinFallbacks.get(type);
     if (fallback) return fallback;

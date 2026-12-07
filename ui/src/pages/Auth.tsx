@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { SuaiAuthBrand } from "../components/SuaiBrand";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "@/lib/router";
 import { authApi } from "../api/auth";
@@ -126,17 +127,18 @@ export function AuthPage() {
       {/* Left half — form */}
       <div className="w-full md:w-1/2 flex flex-col overflow-y-auto">
         <div className="w-full max-w-md mx-auto my-auto px-8 py-12">
-          <div className="mb-8">
+          <SuaiAuthBrand />
+          <div className="mb-8 hidden">
             <PaperclipLockup className="h-5 w-auto" />
           </div>
 
           <h1 className="text-xl font-semibold">
-            {mode === "sign_in" ? "Sign in to Paperclip" : "Create your Paperclip account"}
+            {mode === "sign_in" ? "Đăng nhập Sự AI – Paperclip" : "Tạo tài khoản học viên"}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {mode === "sign_in"
-              ? "Use your email and password to access this instance."
-              : "Create an account for this instance. Email confirmation is not required in v1."}
+              ? "Dùng email và mật khẩu để vào công ty AI của bạn."
+              : "Đăng ký xong, hệ thống tự tạo một công ty AI mẫu cho riêng bạn."}
           </p>
 
           <form

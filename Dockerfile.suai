@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1.7
+# Sự AI image: the official Paperclip release image with the Sự AI changes
+# (branding, API-only agents, auto-provisioned companies, token quota) rebuilt
+# on top. Only the server bundle, the UI bundle and the company template change.
+ARG PAPERCLIP_BASE_IMAGE=ghcr.io/paperclipai/paperclip:2026.1202.0
+
+FROM ${PAPERCLIP_BASE_IMAGE} AS build
+USER root
+WORKDIR /app
+COPY packages/shared/src packages/shared/src
+COPY packages/adapter-utils/src packages/adapter-utils/src
+COPY server/src server/src
+COPY ui/src ui/src
+COPY ui/public ui/public
+COPY ui/index.html ui/index.html
+ENV NODE_OPTIONS=--max-old-space-size=4096
+RUN cd ui && ./node_modules/.bin/vite build
+# Same steps as the server package build: emit JavaScript, then put the compiled
+# Runner back over the emitted development shim, then bundle the runtime.
+RUN cd server && PAPERCLIP_TSC_EMIT_ONLY=1 node ../scripts/run-tsc.mjs \
+  && cp -Rf ../packages/paperclip-runner/dist/. dist/vendor/paperclip-runner/ \
+  && node scripts/bundle-runtime.mjs \
+  && test -f dist-runtime/index.mjs
+
+FROM ${PAPERCLIP_BASE_IMAGE}
+COPY --from=build --chown=node:node /app/ui/dist /app/ui/dist
+COPY --from=build --chown=node:node /app/server/dist /app/server/dist
+COPY --from=build --chown=node:node /app/server/dist-runtime /app/server/dist-runtime
+COPY --chown=node:node suai/template /app/suai/template
+ENV SUAI_TEMPLATE_DIR=/app/suai/template

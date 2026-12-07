@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { SuaiSidebarCard } from "./SuaiBrand";
 import { useQuery } from "@tanstack/react-query";
 import { Inbox, Boxes, CircleCheck, Compass, FolderOpen, History, LayoutDashboard, MessageCircle, MoreHorizontal, Network, Pin, PinOff, Plus, Repeat, Search, Settings, SquarePen, Unplug, type LucideIcon } from "lucide-react";
 import type { Agent, IssueSummary, Project } from "@paperclipai/shared";
@@ -248,6 +249,7 @@ export function CoordinatorSidebar({ children }: { children?: ReactNode }) {
         </RecentNavigationList>
       </SidebarSection></div>}
       {children}
+      <SuaiSidebarCard />
     </nav>
   </aside></TruncatedTextMarqueeProvider></FlyoutAppearanceProvider>;
 }

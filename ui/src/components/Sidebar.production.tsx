@@ -1,4 +1,5 @@
 import { isWaitingToStart } from "../lib/agent-queue-wait";
+import { SuaiSidebarCard } from "./SuaiBrand";
 import {
   Inbox,
   ListChecks,
@@ -233,6 +234,7 @@ export function Sidebar() {
           itemClassName="rounded-lg border border-border p-3"
           missingBehavior="placeholder"
         />
+        <SuaiSidebarCard />
       </nav>
     </aside>
   );

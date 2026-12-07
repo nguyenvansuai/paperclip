@@ -14,6 +14,7 @@
  */
 
 import { execFile } from "node:child_process";
+import { isSuaiAdapterTypeAllowed } from "../services/suai-config.js";
 import fs from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -301,6 +302,11 @@ export function adapterRoutes(options: {
       listAdapterPlugins().map((r) => [r.type, r]),
     );
     const disabledSet = new Set(await settings.getDisabledTypes());
+    // Sự AI: adapters outside SUAI_ALLOWED_ADAPTERS are shown as disabled so
+    // the UI hides them from every picker.
+    for (const adapter of listServerAdapters()) {
+      if (!isSuaiAdapterTypeAllowed(adapter.type)) disabledSet.add(adapter.type);
+    }
     // One shared implementation, with independent provider rollouts. Explicit
     // adapter-admin disabling still applies to both choices.
 

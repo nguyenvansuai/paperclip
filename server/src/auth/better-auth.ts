@@ -22,6 +22,7 @@ import {
   resolveWorkspaceHandoffLocalKey,
   resolveWorkspaceHandoffLocalWorkspaceId,
 } from "./workspace-login-handoff.js";
+import { provisionSuaiCompanyForUser } from "../services/suai-provisioning.js";
 
 export type BetterAuthSessionUser = {
   id: string;
@@ -281,6 +282,14 @@ export function createBetterAuthInstance(db: Db, config: Config, trustedOrigins:
       },
     },
     databaseHooks: {
+      user: {
+        create: {
+          // Sự AI: each new account gets its own company from the template.
+          after: async (user: { id: string; name?: string | null; email?: string | null }) => {
+            await provisionSuaiCompanyForUser(db, user);
+          },
+        },
+      },
       account: {
         create: {
           before: async (account: { providerId: string; issuer?: unknown }) => ({

@@ -171,6 +171,12 @@ const adapterDisplayMap: Record<string, AdapterDisplayInfo> = {
     icon: Cpu,
     comingSoon: true,
   },
+  suai_llm: {
+    label: "Sự AI Agent",
+    description: "Agent chạy qua API FreeLLMAPI của Sự AI",
+    icon: Bot,
+    recommended: true,
+  },
 };
 
 // ---------------------------------------------------------------------------
