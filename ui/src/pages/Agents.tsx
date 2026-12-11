@@ -42,6 +42,7 @@ const roleLabels = AGENT_ROLE_LABELS as Record<string, string>;
 
 // Lazy-loaded so the roster page doesn't statically pull in the full
 // AgentConfigForm module graph (the modal reuses its adapter/model pickers).
+const AgentsOffice3D = lazy(() => import("../components/suai/AgentsOffice3D"));
 const ConfigureBuiltInAgentModal = lazy(() =>
   import("../components/ConfigureBuiltInAgentModal").then((m) => ({
     default: m.ConfigureBuiltInAgentModal,
@@ -189,7 +190,7 @@ export function filterOrgTree(nodes: OrgNode[], tab: FilterTab, builtInAgentIds:
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export type AgentsView = "list" | "org";
+export type AgentsView = "list" | "org" | "3d";
 
 export function Agents({ initialView = "list" }: { initialView?: AgentsView } = {}) {
   const agentChatPins = useAgentChatPins();
@@ -448,6 +449,7 @@ export function Agents({ initialView = "list" }: { initialView?: AgentsView } = 
     <div className={cn(
       "agents-surface flex flex-col gap-4 @container",
       effectiveView === "org" && "agents-org-surface h-full min-h-0",
+      effectiveView === "3d" && "h-full min-h-0",
     )}>
       <div className={effectiveView === "org" ? "agents-org-toolbar" : undefined}>
         <AgentsToolbar orgActions={visibleOrg.length ? chartActions : undefined} orgControlsRef={setOrgControlsContainer} query={query} onQueryChange={setQuery} view={effectiveView} onViewChange={setView}
@@ -455,7 +457,7 @@ export function Agents({ initialView = "list" }: { initialView?: AgentsView } = 
           filters={<AgentRosterFilters {...rosterFilters} count={filtered.length} compact />} />
       </div>
 
-      <div className={cn("min-h-0 space-y-4", effectiveView === "org" && "agents-org-content flex flex-1 flex-col")}>
+      <div className={cn("min-h-0 space-y-4", effectiveView === "org" && "agents-org-content flex flex-1 flex-col", effectiveView === "3d" && "flex flex-1 flex-col")}>
 
       {agents && agents.length === 0 && (
         <EmptyState
@@ -493,6 +495,13 @@ export function Agents({ initialView = "list" }: { initialView?: AgentsView } = 
       )}
 
 
+
+      {/* Sự AI: 3D office view */}
+      {effectiveView === "3d" && selectedCompanyId && agents && agents.length > 0 && (
+        <Suspense fallback={<p className="py-8 text-center text-sm text-muted-foreground">Đang dựng văn phòng 3D…</p>}>
+          <AgentsOffice3D companyId={selectedCompanyId} agents={filtered} runs={runs} />
+        </Suspense>
+      )}
 
       {/* Org chart view */}
       {effectiveView === "org" && visibleOrg.length > 0 && (

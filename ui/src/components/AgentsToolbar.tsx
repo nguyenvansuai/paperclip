@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from "react";
-import { List, Network, Plus } from "lucide-react";
+import { Building2, List, Network, Plus } from "lucide-react";
 import { ToolbarSearch } from "./ToolbarSearch";
 import { Button } from "./ui/button";
 import { OrgChartControls, type OrgChartActions } from "./OrgChartControls";
@@ -7,8 +7,8 @@ import { OrgChartControls, type OrgChartActions } from "./OrgChartControls";
 export interface AgentsToolbarProps {
   query: string;
   onQueryChange: (value: string) => void;
-  view: "list" | "org";
-  onViewChange: (value: "list" | "org") => void;
+  view: "list" | "org" | "3d";
+  onViewChange: (value: "list" | "org" | "3d") => void;
   hideViewToggle?: boolean;
   onNewAgent: () => void;
   filters?: ReactNode;
@@ -24,6 +24,7 @@ export function AgentsToolbar({ query, onQueryChange, view, onViewChange, hideVi
       {!hideViewToggle && <div className="design-view-toggle" role="group" aria-label="Agent view">
           <Button type="button" size="icon-sm" variant={view === "list" ? "secondary" : "ghost"} className="design-toolbar-icon" onClick={() => onViewChange("list")} title="List view" aria-label="List view" aria-pressed={view === "list"}><List aria-hidden /></Button>
           <Button type="button" size="icon-sm" variant={view === "org" ? "secondary" : "ghost"} className="design-toolbar-icon" onClick={() => onViewChange("org")} title="Org chart view" aria-label="Org chart view" aria-pressed={view === "org"}><Network aria-hidden /></Button>
+          <Button type="button" size="icon-sm" variant={view === "3d" ? "secondary" : "ghost"} className="design-toolbar-icon" onClick={() => onViewChange("3d")} title="3D view – văn phòng" aria-label="3D view" aria-pressed={view === "3d"}><Building2 aria-hidden /></Button>
       </div>}
       {filters}
       <div className="design-toolbar-actions">

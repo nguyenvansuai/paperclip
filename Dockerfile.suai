@@ -14,6 +14,9 @@ COPY ui/src ui/src
 COPY ui/public ui/public
 COPY ui/index.html ui/index.html
 ENV NODE_OPTIONS=--max-old-space-size=4096
+# The 3D office view uses three.js, already in the base image's pnpm store.
+RUN ln -sfn "$(ls -d /app/node_modules/.pnpm/three@*/node_modules/three | head -1)" /app/ui/node_modules/three \
+  && test -f /app/ui/node_modules/three/build/three.module.js
 RUN cd ui && ./node_modules/.bin/vite build
 # Same steps as the server package build: emit JavaScript, then put the compiled
 # Runner back over the emitted development shim, then bundle the runtime.
