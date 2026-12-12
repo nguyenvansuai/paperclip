@@ -290,13 +290,23 @@ const PANTS = [0x1f2633, 0x2a2f3a, 0x3b3f47, 0x161b26];
 
 interface PersonRig {
   root: THREE.Group;
+  hips: THREE.Group;
   torso: THREE.Group;
   head: THREE.Group;
+  leftShoulder: THREE.Group;
+  rightShoulder: THREE.Group;
   leftForearm: THREE.Group;
   rightForearm: THREE.Group;
+  leftHip: THREE.Group;
+  rightHip: THREE.Group;
+  leftKnee: THREE.Group;
+  rightKnee: THREE.Group;
   headAnchor: THREE.Object3D;
   seed: number;
 }
+
+const SEATED_HIP_Y = 0.55;
+const STANDING_HIP_Y = 0.91;
 
 function person(seed: number, director: boolean): PersonRig {
   const skin = std(pick(SKIN, seed), 0.6);
@@ -307,22 +317,32 @@ function person(seed: number, director: boolean): PersonRig {
   const longHair = (seed >> 9) % 2 === 0;
 
   const root = new THREE.Group();
+  const hips = new THREE.Group();
+  hips.position.set(0, SEATED_HIP_Y, 0);
+  root.add(hips);
 
-  // legs (seated): thighs forward, shins down
-  for (const side of [-1, 1]) {
-    const thigh = capsule(0.085, 0.32, pants);
-    thigh.rotation.x = Math.PI / 2;
-    thigh.position.set(side * 0.11, 0.55, 0.2);
-    root.add(thigh);
-    const shin = capsule(0.075, 0.36, pants);
-    shin.position.set(side * 0.11, 0.3, 0.4);
-    root.add(shin);
-    root.add(box(0.11, 0.07, 0.24, std(0x141414, 0.5), side * 0.11, 0.04, 0.46));
-  }
+  // Articulated legs: hip pivot -> thigh -> knee pivot -> shin -> shoe.
+  const makeLeg = (side: number) => {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.11, 0, 0.02);
+    hips.add(hip);
+    const thigh = capsule(0.085, 0.26, pants);
+    thigh.position.y = -0.21;
+    hip.add(thigh);
+    const knee = new THREE.Group();
+    knee.position.y = -0.42;
+    hip.add(knee);
+    const shin = capsule(0.075, 0.3, pants);
+    shin.position.y = -0.22;
+    knee.add(shin);
+    knee.add(box(0.11, 0.07, 0.24, std(0x141414, 0.5), 0, -0.45, 0.06));
+    return { hip, knee };
+  };
+  const leftLeg = makeLeg(-1);
+  const rightLeg = makeLeg(1);
 
   const torso = new THREE.Group();
-  torso.position.set(0, 0.55, 0);
-  root.add(torso);
+  hips.add(torso);
   const body = capsule(0.19, 0.38, jacket ?? shirt);
   body.scale.set(1, 1, 0.72);
   body.position.y = 0.36;
@@ -381,20 +401,116 @@ function person(seed: number, director: boolean): PersonRig {
     const hand = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), skin);
     hand.position.y = -0.29;
     elbow.add(hand);
-    return elbow;
+    return { shoulder, elbow };
   };
-  const leftForearm = makeArm(-1);
-  const rightForearm = makeArm(1);
+  const leftArm = makeArm(-1);
+  const rightArm = makeArm(1);
 
-  return { root, torso, head, leftForearm, rightForearm, headAnchor, seed };
+  const rig: PersonRig = {
+    root, hips, torso, head, headAnchor, seed,
+    leftShoulder: leftArm.shoulder, rightShoulder: rightArm.shoulder,
+    leftForearm: leftArm.elbow, rightForearm: rightArm.elbow,
+    leftHip: leftLeg.hip, rightHip: rightLeg.hip,
+    leftKnee: leftLeg.knee, rightKnee: rightLeg.knee,
+  };
+  poseLegs(rig, 0);
+  return rig;
+}
+
+/** Blend the legs between seated (0) and standing (1). */
+function poseLegs(rig: PersonRig, stand: number) {
+  rig.hips.position.y = THREE.MathUtils.lerp(SEATED_HIP_Y, STANDING_HIP_Y, stand);
+  const hipAngle = THREE.MathUtils.lerp(-Math.PI / 2, 0, stand);
+  const kneeAngle = THREE.MathUtils.lerp(Math.PI / 2, 0, stand);
+  rig.leftHip.rotation.x = hipAngle;
+  rig.rightHip.rotation.x = hipAngle;
+  rig.leftKnee.rotation.x = kneeAngle;
+  rig.rightKnee.rotation.x = kneeAngle;
+}
+
+function setArms(rig: PersonRig, shoulder: number, elbow: number) {
+  rig.leftShoulder.rotation.x = shoulder;
+  rig.rightShoulder.rotation.x = shoulder;
+  rig.leftForearm.rotation.x = elbow;
+  rig.rightForearm.rotation.x = elbow;
+}
+
+/** Walk cycle on straight legs; `cycle` advances with distance walked. */
+function walkPose(rig: PersonRig, cycle: number) {
+  poseLegs(rig, 1);
+  const swing = Math.sin(cycle);
+  rig.leftHip.rotation.x = -swing * 0.5;
+  rig.rightHip.rotation.x = swing * 0.5;
+  rig.leftKnee.rotation.x = Math.max(0, Math.sin(cycle + 0.6)) * 0.7;
+  rig.rightKnee.rotation.x = Math.max(0, Math.sin(cycle + 0.6 + Math.PI)) * 0.7;
+  rig.leftShoulder.rotation.x = swing * 0.4;
+  rig.rightShoulder.rotation.x = -swing * 0.4;
+  rig.leftForearm.rotation.x = -0.3;
+  rig.rightForearm.rotation.x = -0.3;
+  rig.hips.position.y = STANDING_HIP_Y - 0.015 + Math.abs(Math.cos(cycle)) * 0.03;
+  rig.torso.rotation.x = 0.05;
+  rig.head.rotation.x = 0;
+}
+
+function idleStandPose(rig: PersonRig, t: number, phase: number) {
+  poseLegs(rig, 1);
+  setArms(rig, 0.05, -0.15);
+  rig.torso.rotation.x = 0;
+  rig.head.rotation.x = Math.sin(t * 0.9 + phase) * 0.05;
+  rig.head.rotation.y = Math.sin(t * 0.6 + phase) * 0.5;
 }
 
 // ---------- scene ----------
+
+type WalkPhase = "seated" | "standing" | "walking" | "pausing" | "returning" | "sitting";
 
 interface Station {
   rig: PersonRig;
   screen: THREE.MeshBasicMaterial | null;
   agentId: string;
+  director: boolean;
+  /** Group the person and chair belong to while seated. */
+  home: THREE.Object3D;
+  homeYaw: number;
+  seatLocal: THREE.Vector3;
+  seatYaw: number;
+  standLocal: THREE.Vector3;
+  chair: THREE.Object3D;
+  chairSeatLocal: THREE.Vector3;
+  chairAwayLocal: THREE.Vector3;
+  /** Desk people: the corridor (world z) behind their seat. */
+  corridorZ: number;
+  walk: {
+    phase: WalkPhase;
+    phaseStart: number;
+    nextWalkAt: number;
+    path: THREE.Vector3[];
+    returnPath: THREE.Vector3[];
+    pathIndex: number;
+    pauseUntil: number;
+    faceYaw: number;
+    yaw: number;
+    stride: number;
+  };
+}
+
+function randomBetween(min: number, max: number): number {
+  return min + Math.random() * (max - min);
+}
+
+function newWalkState(now: number): Station["walk"] {
+  return {
+    phase: "seated", phaseStart: now, nextWalkAt: now + randomBetween(6, 30),
+    path: [], returnPath: [], pathIndex: 0, pauseUntil: 0, faceYaw: 0, yaw: 0, stride: 0,
+  };
+}
+
+/** Shortest signed angle from a to b. */
+function angleDelta(a: number, b: number): number {
+  let delta = (b - a) % (Math.PI * 2);
+  if (delta > Math.PI) delta -= Math.PI * 2;
+  if (delta < -Math.PI) delta += Math.PI * 2;
+  return delta;
 }
 
 function layoutSeats(agents: Agent[]): Seat[] {
@@ -563,6 +679,13 @@ export default function AgentsOffice3D({ companyId, agents, runs }: Props) {
     const plants: Array<[number, number, number]> = [
       [-7.6, backZ + 0.6, 1.1], [-7.6, backZ + 2.2, 0.8], [4.8, backZ + 0.7, 1.6], [7.6, frontZ - 1, 1.3], [-7.4, frontZ - 1.2, 1.2],
     ];
+    // water cooler by the left wall: a place to walk to
+    const cooler = new THREE.Group();
+    cooler.add(box(0.36, 0.9, 0.36, std(0xf4f4f4, 0.4), 0, 0.45, 0));
+    cooler.add(cylinder(0.15, 0.15, 0.42, new THREE.MeshStandardMaterial({ color: 0x8fc7ff, transparent: true, opacity: 0.75, roughness: 0.1 }), 0, 1.12, 0));
+    cooler.position.set(-8.05, 0, backZ + 1.45);
+    scene.add(cooler);
+
     for (const [x, z, s] of plants) {
       const p = plant(s);
       p.position.set(x, 0, z);
@@ -630,7 +753,15 @@ export default function AgentsOffice3D({ companyId, agents, runs }: Props) {
       rig.root.position.set(0, 0, 0.72);
       rig.root.rotation.y = Math.PI; // people are built facing +z; turn to face the desk
       station.add(rig.root);
-      stations.push({ rig, screen: computer.screen, agentId: seat.agent.id });
+      stations.push({
+        rig, screen: computer.screen, agentId: seat.agent.id, director: false,
+        home: station, homeYaw: station.rotation.y,
+        seatLocal: new THREE.Vector3(0, 0, 0.72), seatYaw: Math.PI,
+        standLocal: new THREE.Vector3(0, 0, 1.12),
+        chair: chairGroup, chairSeatLocal: new THREE.Vector3(0, 0, 0.62), chairAwayLocal: new THREE.Vector3(0.5, 0, 0.9),
+        corridorZ: clusterZ + (facingCamera ? -1.9 : 1.9),
+        walk: newWalkState(0),
+      });
     });
 
     // director's office
@@ -681,10 +812,164 @@ export default function AgentsOffice3D({ companyId, agents, runs }: Props) {
       const rig = person(seed, true);
       rig.root.position.set(0, 0, -0.62);
       office.add(rig.root);
-      stations.push({ rig, screen: null, agentId: director.agent.id });
+      stations.push({
+        rig, screen: null, agentId: director.agent.id, director: true,
+        home: office, homeYaw: office.rotation.y,
+        seatLocal: new THREE.Vector3(0, 0, -0.62), seatYaw: 0,
+        standLocal: new THREE.Vector3(0, 0, -1.05),
+        chair: executive, chairSeatLocal: new THREE.Vector3(0, 0, -0.75), chairAwayLocal: new THREE.Vector3(0.6, 0, -1.05),
+        corridorZ: backZ + 1.7,
+        walk: newWalkState(0),
+      });
     }
 
     // camera
+    // ---- walking: corridors between desk clusters, connected at both ends ----
+    const backCorridor = backZ + 1.7;
+    const frontCorridor = backZ + 3.6 + (clusters - 1) * 3.8 + 1.9;
+    const deskStations = stations.filter((station) => !station.director);
+    const maxWalkers = Math.max(1, Math.ceil(stations.length / 4));
+    const flat = (x: number, z: number) => new THREE.Vector3(x, 0, z);
+    const corridorRoute = (from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3[] => {
+      if (Math.abs(from.z - to.z) < 0.05) return [to];
+      const connectorX = (from.x + to.x) / 2 < -3 ? -7.75 : 2.9;
+      return [flat(connectorX, from.z), flat(connectorX, to.z), to];
+    };
+    interface Spot { entry: THREE.Vector3; point: THREE.Vector3; yaw: number }
+    const pickSpot = (self: Station): Spot => {
+      if (self.director) {
+        return Math.random() < 0.5
+          ? { entry: flat(6.2, backZ + 1.0), point: flat(6.2, backZ + 1.0), yaw: Math.PI }
+          : { entry: flat(3.9, backZ + 1.1), point: flat(3.9, backZ + 1.1), yaw: Math.PI };
+      }
+      const spots: Spot[] = [
+        { entry: flat(3.0, backCorridor), point: flat(3.0, backZ + 1.05), yaw: Math.PI }, // window
+        { entry: flat(-7.3, backCorridor), point: flat(-7.55, backZ + 1.45), yaw: -Math.PI / 2 }, // water cooler
+        { entry: flat(4.6, backCorridor), point: flat(4.8, backZ + 1.0), yaw: Math.PI }, // bookshelf
+      ];
+      const frontX = randomBetween(-6.4, 1.4);
+      spots.push({ entry: flat(frontX, frontCorridor), point: flat(frontX, frontCorridor), yaw: randomBetween(-Math.PI, Math.PI) });
+      const colleagues = deskStations.filter((other) => other !== self);
+      if (colleagues.length > 0) {
+        const other = colleagues[Math.floor(Math.random() * colleagues.length)]!;
+        const seatWorld = other.home.localToWorld(other.seatLocal.clone());
+        const entry = flat(seatWorld.x + 0.45, other.corridorZ);
+        const visit = { entry, point: entry, yaw: Math.atan2(seatWorld.x - entry.x, seatWorld.z - entry.z) };
+        spots.push(visit, visit); // visiting a colleague is the most common walk
+      }
+      return spots[Math.floor(Math.random() * spots.length)]!;
+    };
+    const leaveSeat = (station: Station) => {
+      const { rig, walk } = station;
+      const standWorld = station.home.localToWorld(station.standLocal.clone());
+      scene.attach(rig.root);
+      rig.root.position.copy(standWorld);
+      walk.yaw = station.homeYaw + station.seatYaw;
+      rig.root.rotation.set(0, walk.yaw, 0);
+      const spot = pickSpot(station);
+      if (station.director) {
+        walk.path = [spot.point];
+        walk.returnPath = [standWorld];
+      } else {
+        const aisle = flat(standWorld.x, station.corridorZ);
+        const outbound = [aisle, ...corridorRoute(aisle, spot.entry)];
+        walk.path = [...outbound, spot.point];
+        walk.returnPath = [...outbound].reverse().concat(standWorld);
+      }
+      walk.faceYaw = spot.yaw;
+      walk.pathIndex = 0;
+    };
+    const updateWalk = (station: Station, t: number, dt: number, tone: CardData["tone"], phase: number, walkers: { active: number }) => {
+      const { rig, walk } = station;
+      const transition = 0.9;
+      switch (walk.phase) {
+        case "seated": {
+          if (t < walk.nextWalkAt) return;
+          if (tone === "running" || walkers.active >= maxWalkers) {
+            walk.nextWalkAt = t + randomBetween(8, 20);
+            return;
+          }
+          walk.phase = "standing";
+          walk.phaseStart = t;
+          walkers.active += 1;
+          return;
+        }
+        case "standing":
+        case "sitting": {
+          const k = Math.min(1, (t - walk.phaseStart) / transition);
+          const eased = k * k * (3 - 2 * k);
+          const stand = walk.phase === "standing" ? eased : 1 - eased;
+          poseLegs(rig, stand);
+          rig.root.position.lerpVectors(station.seatLocal, station.standLocal, stand);
+          station.chair.position.lerpVectors(station.chairSeatLocal, station.chairAwayLocal, stand);
+          setArms(rig, THREE.MathUtils.lerp(-0.55, 0.05, stand), THREE.MathUtils.lerp(-1.0, -0.15, stand));
+          rig.torso.rotation.x = Math.sin(k * Math.PI) * 0.35; // lean forward while getting up or down
+          rig.head.rotation.set(0, 0, 0);
+          if (k < 1) return;
+          if (walk.phase === "standing") {
+            leaveSeat(station);
+            walk.phase = "walking";
+          } else {
+            poseLegs(rig, 0);
+            walk.phase = "seated";
+            walk.nextWalkAt = t + randomBetween(25, 70);
+          }
+          walk.phaseStart = t;
+          return;
+        }
+        case "walking":
+        case "returning": {
+          const target = walk.path[walk.pathIndex];
+          if (!target) {
+            if (walk.phase === "walking") {
+              walk.phase = "pausing";
+              walk.pauseUntil = t + randomBetween(3, 7);
+              return;
+            }
+            // back at the desk: turn to the seat, then sit down
+            const seatYaw = station.homeYaw + station.seatYaw;
+            const delta = angleDelta(walk.yaw, seatYaw);
+            walk.yaw += delta * Math.min(1, dt * 6);
+            rig.root.rotation.set(0, walk.yaw, 0);
+            idleStandPose(rig, t, phase);
+            if (Math.abs(delta) > 0.05) return;
+            station.home.attach(rig.root);
+            rig.root.position.copy(station.standLocal);
+            rig.root.rotation.set(0, station.seatYaw, 0);
+            walk.phase = "sitting";
+            walk.phaseStart = t;
+            return;
+          }
+          const dx = target.x - rig.root.position.x;
+          const dz = target.z - rig.root.position.z;
+          const distance = Math.hypot(dx, dz);
+          if (distance < 0.04) {
+            walk.pathIndex += 1;
+            return;
+          }
+          walk.yaw += angleDelta(walk.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 8);
+          rig.root.rotation.set(0, walk.yaw, 0);
+          const step = Math.min(distance, 0.95 * dt);
+          rig.root.position.x += (dx / distance) * step;
+          rig.root.position.z += (dz / distance) * step;
+          walk.stride += step * 7.5;
+          walkPose(rig, walk.stride);
+          rig.head.rotation.y = Math.sin(t * 0.8 + phase) * 0.15;
+          return;
+        }
+        case "pausing": {
+          walk.yaw += angleDelta(walk.yaw, walk.faceYaw) * Math.min(1, dt * 4);
+          rig.root.rotation.set(0, walk.yaw, 0);
+          idleStandPose(rig, t, phase);
+          if (t < walk.pauseUntil) return;
+          walk.phase = "returning";
+          walk.path = walk.returnPath;
+          walk.pathIndex = 0;
+          return;
+        }
+      }
+    };
+
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
     // Frame every desk and the director's office, whatever the roster size.
     scene.updateMatrixWorld(true);
@@ -733,10 +1018,14 @@ export default function AgentsOffice3D({ companyId, agents, runs }: Props) {
     const clock = new THREE.Clock();
     const projected = new THREE.Vector3();
     let frame = 0;
+    let lastTime = 0;
     const liftById = new Map<string, number>();
     const animate = () => {
       frame = requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
+      const dt = Math.min(0.05, Math.max(0, t - lastTime));
+      lastTime = t;
+      const walkers = { active: stations.reduce((count, station) => count + (station.walk.phase === "seated" ? 0 : 1), 0) };
       controls.update();
       const anchors: Array<{ id: string; x: number; y: number; depth: number }> = [];
 
@@ -748,13 +1037,20 @@ export default function AgentsOffice3D({ companyId, agents, runs }: Props) {
         const typing = tone === "running" ? 18 : working ? 9 : 0;
         const breath = Math.sin(t * 1.6 + phase) * 0.012;
         rig.torso.scale.y = 1 + breath;
-        if (typing > 0) {
+        updateWalk(station, t, dt, tone, phase, walkers);
+        if (station.walk.phase !== "seated") {
+          // standing, walking or chatting: updateWalk owns the pose
+        } else if (typing > 0) {
+          rig.leftShoulder.rotation.x = -0.55;
+          rig.rightShoulder.rotation.x = -0.55;
           rig.leftForearm.rotation.x = -1.0 + Math.sin(t * typing + phase) * 0.12;
           rig.rightForearm.rotation.x = -1.0 + Math.sin(t * typing + phase + 1.7) * 0.12;
           rig.torso.rotation.x = 0.08 + Math.sin(t * 0.7 + phase) * 0.02;
           rig.head.rotation.y = Math.sin(t * 0.5 + phase) * 0.12;
           rig.head.rotation.x = 0.12 + Math.sin(t * 2.4 + phase) * 0.03;
         } else {
+          rig.leftShoulder.rotation.x = -0.55;
+          rig.rightShoulder.rotation.x = -0.55;
           rig.leftForearm.rotation.x = -0.75;
           rig.rightForearm.rotation.x = -0.75;
           rig.torso.rotation.x = -0.1 + Math.sin(t * 0.4 + phase) * 0.03;
